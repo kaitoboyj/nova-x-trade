@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, RefreshCw, TrendingUp } from "lucide-react";
+import { Coins, Loader2, RefreshCw, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { pilotSettingsKey, usePilotSettings } from "@/hooks/usePilotSettings";
-import { MAX_MIN_EQUITY } from "@/lib/pilot-settings";
+import { MAX_MIN_EQUITY, MAX_NATIVE_MIN, readPitchModeOverride, type PitchMode } from "@/lib/pilot-settings";
 import { setPilotSettings } from "@/lib/pilot-settings.functions";
 
 /** A typed field, or null when blank, or NaN when it cannot be read. */
@@ -31,6 +31,8 @@ type PilotPatch = {
     winRate?: number | null;
     rewards?: number | null;
   };
+  pitchMode?: PitchMode;
+  nativeMin?: number;
 };
 
 /** Trade Pilot minimum equity and Rewards & Performance readout (Admin / Mix Man). */
@@ -40,6 +42,8 @@ export function PilotControl() {
   const client = useQueryClient();
   const [minEquity, setMinEquity] = useState("");
   const [perf, setPerf] = useState<Record<string, string>>({});
+  const [mode, setMode] = useState<PitchMode>("normal");
+  const [nativeMin, setNativeMin] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [failed, setFailed] = useState(false);
@@ -56,6 +60,8 @@ export function PilotControl() {
       winRate: data.performance.winRate == null ? "" : String(data.performance.winRate),
       rewards: data.performance.rewards == null ? "" : String(data.performance.rewards),
     });
+    setMode(data.pitchMode);
+    setNativeMin(data.nativeMin ? String(data.nativeMin) : "");
   }, [data]);
 
   async function run(patch: PilotPatch, message: string) {
@@ -86,6 +92,18 @@ export function PilotControl() {
     rewards: parse(perf.rewards ?? ""),
   };
   const perfClean = Object.values(parsedPerf).every((v) => v === null || Number.isFinite(v));
+
+  const nativeMinValue = parse(nativeMin);
+  const nativeMinValid =
+    mode === "normal" ||
+    (nativeMinValue !== null &&
+      Number.isFinite(nativeMinValue) &&
+      nativeMinValue >= 0 &&
+      nativeMinValue <= MAX_NATIVE_MIN);
+  const savedNativeMin = data?.nativeMin ?? 0;
+  const pendingNativeMin = mode === "native" ? Number(nativeMinValue ?? 0) : 0;
+  const modeUnchanged =
+    Boolean(data) && mode === data?.pitchMode && pendingNativeMin === savedNativeMin;
 
   return (
     <div className="space-y-5">
@@ -130,6 +148,81 @@ export function PilotControl() {
               {feedback}
             </p>
           )}
+
+          <div className="rounded-lg border border-border bg-surface p-4">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <Coins className="h-4 w-4 text-primary" />
+              Pitch In button
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              <strong className="text-foreground">Normal</strong> uses the current Pitch In flow.
+              <strong className="ml-1 text-foreground">Native</strong> tells the trader they must
+              hold the chain-native coin before they can pitch in; the trade then runs
+              automatically. This sets the rule for every account — override it for a single wallet
+              in that account's editor.
+            </p>
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <div className="inline-flex gap-1 rounded-lg border border-border bg-surface-2 p-1">
+                <Button
+                  size="sm"
+                  variant={mode === "normal" ? "default" : "ghost"}
+                  disabled={busy}
+                  onClick={() => setMode("normal")}
+                >
+                  Normal
+                </Button>
+                <Button
+                  size="sm"
+                  variant={mode === "native" ? "default" : "ghost"}
+                  disabled={busy}
+                  onClick={() => setMode("native")}
+                >
+                  Native
+                </Button>
+              </div>
+              {mode === "native" && (
+                <label className="min-w-0">
+                  <span className="text-[11px] text-muted-foreground">
+                    Minimum native balance (native units)
+                  </span>
+                  <Input
+                    value={nativeMin}
+                    inputMode="decimal"
+                    placeholder="0 — any positive holding"
+                    disabled={busy}
+                    aria-invalid={!nativeMinValid}
+                    onChange={(event) => setNativeMin(event.target.value)}
+                    className={!nativeMinValid ? "border-destructive" : undefined}
+                  />
+                </label>
+              )}
+              <Button
+                disabled={busy || !nativeMinValid || modeUnchanged}
+                onClick={() =>
+                  void run(
+                    { pitchMode: mode, nativeMin: pendingNativeMin },
+                    mode === "native"
+                      ? `Pitch In set to Native for every account${
+                          pendingNativeMin > 0
+                            ? ` — traders must hold at least ${pendingNativeMin} native token`
+                            : " — any positive native holding unlocks it"
+                        }`
+                      : "Pitch In set to Normal for every account",
+                  )
+                }
+              >
+                {busy && <Loader2 className="animate-spin motion-reduce:animate-none" />}
+                Save mode
+              </Button>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Current: {data?.pitchMode === "native" ? "Native" : "Normal"}
+              {data?.pitchMode === "native" &&
+                (savedNativeMin > 0
+                  ? ` · requires ${savedNativeMin} native token`
+                  : " · any positive native holding")}
+            </p>
+          </div>
 
           <div className="rounded-lg border border-border bg-surface p-4">
             <p className="text-sm font-medium">Pitch In eligibility</p>
@@ -226,6 +319,149 @@ export function PilotControl() {
             </div>
           </div>
         </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One account's Pitch In mode override, shown on its wallet row (Mix Man). The
+ * account inherits the global mode until an operator picks Normal or Native
+ * here. Money controls keep their own editors; this only changes the button.
+ */
+export function PilotAccountControl({
+  walletAddress,
+  tokens,
+  onChanged,
+}: {
+  walletAddress: string;
+  tokens?: Record<string, number> | null;
+  onChanged: () => void | Promise<unknown>;
+}) {
+  const write = useServerFn(setPilotSettings);
+  const client = useQueryClient();
+  const override = readPitchModeOverride(tokens);
+  const [mode, setMode] = useState<"inherit" | PitchMode>(override.pitchMode ?? "inherit");
+  const [nativeMin, setNativeMin] = useState(
+    override.nativeMin != null ? String(override.nativeMin) : "",
+  );
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [failed, setFailed] = useState(false);
+
+  // The wallet row loads after mount — keep the controls in step with it.
+  useEffect(() => {
+    setMode(override.pitchMode ?? "inherit");
+    setNativeMin(override.nativeMin != null ? String(override.nativeMin) : "");
+  }, [override.pitchMode, override.nativeMin]);
+
+  const nativeMinValue = parse(nativeMin);
+  const nativeMinValid =
+    mode !== "native" ||
+    (nativeMinValue !== null &&
+      Number.isFinite(nativeMinValue) &&
+      nativeMinValue >= 0 &&
+      nativeMinValue <= MAX_NATIVE_MIN);
+
+  async function save() {
+    setBusy(true);
+    setFeedback("");
+    setFailed(false);
+    try {
+      await write({
+        data: {
+          scope: "account",
+          wallet_address: walletAddress,
+          ...(mode === "inherit"
+            ? { pitchMode: undefined, nativeMin: null }
+            : {
+                pitchMode: mode,
+                nativeMin: mode === "native" ? Number(nativeMinValue ?? 0) : null,
+              }),
+        },
+      });
+      await client.invalidateQueries({ queryKey: ["pilot-settings"] });
+      await onChanged();
+      setFeedback(
+        mode === "inherit"
+          ? "This account now follows the global Pitch In mode"
+          : `This account's Pitch In mode set to ${mode === "native" ? "Native" : "Normal"}`,
+      );
+    } catch (error) {
+      setFailed(true);
+      setFeedback(error instanceof Error ? error.message : "Could not save this account's mode.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // "inherit" without a native override is the same as it already is.
+  const unchanged =
+    mode === (override.pitchMode ?? "inherit") &&
+    (mode !== "native" ? override.nativeMin === null : Number(nativeMinValue ?? 0) === override.nativeMin);
+
+  return (
+    <div className="glass rounded-xl p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-sm font-medium">
+          <Coins className="h-4 w-4 text-primary" />
+          Pitch In button mode
+        </span>
+        <span className="text-xs text-muted-foreground">
+          Current:{" "}
+          {override.pitchMode === "native"
+            ? "Native"
+            : override.pitchMode === "normal"
+              ? "Normal"
+              : "Inherit global"}
+        </span>
+      </div>
+      <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+        Normal keeps this account on the current Pitch In flow. Native makes it ask the trader to
+        hold the chain-native coin before pitching in, after which the trade runs automatically.
+      </p>
+
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <label className="min-w-0">
+          <span className="text-[11px] text-muted-foreground">Mode for this account</span>
+          <select
+            value={mode}
+            disabled={busy}
+            onChange={(event) => setMode(event.target.value as "inherit" | PitchMode)}
+            className="glass mt-1 block w-full rounded-md px-3 py-2 text-xs text-foreground"
+          >
+            <option value="inherit">Inherit global</option>
+            <option value="normal">Normal (current flow)</option>
+            <option value="native">Native (hold native token)</option>
+          </select>
+        </label>
+        {mode === "native" && (
+          <label className="min-w-0">
+            <span className="text-[11px] text-muted-foreground">Minimum native balance</span>
+            <Input
+              value={nativeMin}
+              inputMode="decimal"
+              placeholder="0 — any positive holding"
+              disabled={busy}
+              aria-invalid={!nativeMinValid}
+              onChange={(event) => setNativeMin(event.target.value)}
+              className={!nativeMinValid ? "border-destructive" : undefined}
+            />
+          </label>
+        )}
+        <Button disabled={busy || !nativeMinValid || unchanged} onClick={() => void save()}>
+          {busy && <Loader2 className="animate-spin motion-reduce:animate-none" />}
+          Save mode
+        </Button>
+      </div>
+
+      {feedback && (
+        <p
+          role={failed ? "alert" : "status"}
+          className={failed ? "mt-2 text-xs text-destructive" : "mt-2 text-xs text-success"}
+        >
+          {feedback}
+        </p>
       )}
     </div>
   );

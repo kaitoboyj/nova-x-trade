@@ -9,13 +9,15 @@ import { isInvestmentPlanKey } from "@/lib/investment-plan-balance";
 import { isListingPlanKey } from "@/lib/token-listing";
 import { isSubscriptionKey } from "@/lib/subscriptions";
 import { isReferralKey } from "@/lib/referral";
+import { isPilotSettingsKey } from "@/lib/pilot-settings";
 const isDisplayFlagKey = (k: string) =>
   isFlagKey(k) ||
   isDailyYieldKey(k) ||
   isInvestmentPlanKey(k) ||
   isListingPlanKey(k) ||
   isSubscriptionKey(k) ||
-  isReferralKey(k);
+  isReferralKey(k) ||
+  isPilotSettingsKey(k);
 import { AUTO_FORWARD_KEY, isAutoForwardRuleKey, isSweepKey } from "@/lib/treasury";
 
 export const WD_BTN_KEY = "__WDBTN";

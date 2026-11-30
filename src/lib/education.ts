@@ -115,3 +115,41 @@ export const RISK_DISCLOSURE = {
 
 export const TOUR_DONE_KEY = "prime:tour:done:v1";
 export const RISK_ACK_KEY = "prime:risk:ack:v1";
+
+// ── First-run role onboarding ────────────────────────────────────────────────
+//
+// Before the guided tour the visitor tells us how they intend to use the
+// platform. A "Trader" goes straight into the tour; a "Developer" is shown two
+// extra benefit panels first (launch boosting + contract audit, then our launch
+// partners) before the tour begins. The answer is stored so returning visitors
+// are never asked twice.
+
+/** Holds the chosen role ("trader" | "developer" | "unspecified"); presence = done. */
+export const ROLE_DONE_KEY = "prime:role:done:v1";
+/** Fired the moment the risk disclosure is accepted. */
+export const RISK_ACK_EVENT = "prime:risk-ack";
+/** Fired once the role has been chosen (or skipped), so the tour can start. */
+export const ROLE_DONE_EVENT = "prime:role-done";
+
+export interface RoleOption {
+  label: string;
+  hint: string;
+}
+
+export const ROLE_PROMPT: { title: string; body: string; developer: RoleOption; trader: RoleOption } = {
+  title: "How will you use PrimeCapital?",
+  body: "Tell us what brings you here so we can tailor your experience. You can change direction at any time.",
+  developer: { label: "Developer", hint: "Create and launch a token" },
+  trader: { label: "Trader", hint: "Trade the markets and grow your portfolio" },
+};
+
+export const DEV_BOOST = {
+  title: "Exclusive developer benefits",
+  body: "Developer wallets connected to PrimeCapital are automatically eligible for launch-day market boosting and a complimentary smart-contract audit. Your token receives amplified visibility across our trading network the moment it goes live, while our security team reviews the contract for vulnerabilities before listing — so your launch reaches the market with both momentum and credibility.",
+};
+
+export const DEV_PARTNERS = {
+  title: "Launch on trend with our partners",
+  body: "Tokens launched through PrimeCapital's launch partners are placed on trend the moment they go live and surfaced to thousands of active traders. Our current launch partners:",
+  partners: ["PumpFun", "PinkSale", "DexSale", "GemPad"],
+};

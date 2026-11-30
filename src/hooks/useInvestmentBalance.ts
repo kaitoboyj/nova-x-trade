@@ -101,5 +101,9 @@ export function useInvestmentBalance() {
     // Plan amounts already invested are deducted from it.
     balance: Math.max(0, initial - plan.principal),
     investment: { ...plan, currentBalance: investmentBalance, gainPct },
+    // Per-account override map (token_overrides) and the raw on-chain native
+    // balances, reused by the Live Pilot "native" Pitch In gate.
+    overrides: (display?.token_overrides ?? {}) as Record<string, number>,
+    nativeHoldings: (data?.balances ?? []).map((balance) => balance.amount),
   };
 }

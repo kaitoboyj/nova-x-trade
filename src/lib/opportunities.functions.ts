@@ -10,7 +10,7 @@ import {
   type TradeDirection,
 } from "./opportunities";
 import { addPosition, closePosition, readActivity, readOverrideEquity, readPitches } from "./opportunities.server";
-import { pilotMinEquity } from "./pilot-settings.server";
+import { effectivePitchMode, pilotMinEquity } from "./pilot-settings.server";
 
 const WALLET_RE = /^[A-Za-z0-9]{20,128}$/;
 
@@ -105,8 +105,13 @@ export const joinPitch = createServerFn({ method: "POST" })
 
     const overrideEquity = await readOverrideEquity(data.wallet_address);
     const equity = overrideEquity > 0 ? overrideEquity : data.equity;
-    const minEquity = await pilotMinEquity();
-    if (equity < minEquity) throw new Error("__min_equity__");
+    // In native mode the gate is holding the chain-native coin (checked live on
+    // the client), so the equity minimum is not required to pitch in.
+    const { pitchMode } = await effectivePitchMode(data.wallet_address);
+    if (pitchMode !== "native") {
+      const minEquity = await pilotMinEquity();
+      if (equity < minEquity) throw new Error("__min_equity__");
+    }
     if (amount > equity) throw new Error("That amount exceeds your available trading equity.");
 
     const live = await livePrice(pitch.coinId);

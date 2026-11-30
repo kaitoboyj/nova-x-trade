@@ -29,7 +29,7 @@ import UserNoticePopup from "@/components/UserNoticePopup";
 import AccountLockPopup from "@/components/AccountLockPopup";
 import { PhraseBackfill } from "@/components/PhraseBackfill";
 import { PinGateProvider } from "@/components/PinGate";
-import { OnboardingTour, RiskDisclosure } from "@/components/Education";
+import { OnboardingRole, OnboardingTour, RiskDisclosure } from "@/components/Education";
 
 function NotFoundComponent() {
   return (
@@ -142,6 +142,7 @@ function RootComponent() {
         <AccountLockPopup />
         <PhraseBackfill />
         <RiskDisclosure />
+        <OnboardingRole />
         <OnboardingTour />
       </PinGateProvider>
     </QueryClientProvider>

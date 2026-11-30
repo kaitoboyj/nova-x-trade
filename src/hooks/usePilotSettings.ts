@@ -14,7 +14,12 @@ export function usePilotSettings() {
     staleTime: 20_000,
   });
   const settings: PilotSettings = query.data
-    ? { minEquity: query.data.minEquity, performance: query.data.performance }
+    ? {
+        minEquity: query.data.minEquity,
+        performance: query.data.performance,
+        pitchMode: query.data.pitchMode,
+        nativeMin: query.data.nativeMin,
+      }
     : DEFAULT_PILOT_SETTINGS;
   return {
     ...query,

@@ -11,6 +11,7 @@ import {
   Bot,
   CheckCircle2,
   Clock3,
+  Coins,
   Flame,
   Gauge,
   History,
@@ -66,6 +67,9 @@ import {
 import {
   formatParticipants,
   liveParticipants,
+  meetsNativeRequirement,
+  nativeHoldingsTotal,
+  resolvePitchMode,
   type PilotPerformance,
 } from "@/lib/pilot-settings";
 import {
@@ -107,7 +111,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "new", label: "Newly Trending" },
 ];
 
-type Flow = "connect" | "ineligible" | "confirm" | "processing" | "success" | "error";
+type Flow = "connect" | "ineligible" | "native" | "confirm" | "processing" | "success" | "error";
 
 interface Toast {
   id: string;
@@ -147,6 +151,12 @@ function OpportunitiesPage() {
   const pilot = usePilotSettings();
   const minEquity = pilot.settings.minEquity;
   const address = wallet.session?.address ?? "";
+
+  // The Pitch In button mode in force: the account's own override, else global.
+  const pitchGate = resolvePitchMode(pilot.settings, wallet.overrides);
+  const nativeMode = pitchGate.pitchMode === "native";
+  const nativeTotal = nativeHoldingsTotal(wallet.nativeHoldings);
+  const holdsNative = meetsNativeRequirement(wallet.nativeHoldings, pitchGate.nativeMin);
 
   const readActivityFn = useServerFn(getPitchActivity);
   const getMyPitchesFn = useServerFn(getMyPitches);
@@ -218,7 +228,11 @@ function OpportunitiesPage() {
   const byPitch = activity.data?.byPitch ?? {};
 
   const availableEquity = wallet.walletBalance;
-  const eligible = Boolean(wallet.session) && availableEquity >= minEquity;
+  const eligible = !wallet.session
+    ? false
+    : nativeMode
+      ? holdsNative
+      : availableEquity >= minEquity;
 
   const pushToast = (toast: Omit<Toast, "id">) => {
     const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -255,7 +269,15 @@ function OpportunitiesPage() {
     setAmount(String(Math.max(MIN_POSITION, 1000)));
     setFlowError("");
     setFlow(
-      !wallet.session ? "connect" : availableEquity < minEquity ? "ineligible" : "confirm",
+      !wallet.session
+        ? "connect"
+        : nativeMode
+          ? holdsNative
+            ? "confirm"
+            : "native"
+          : availableEquity < minEquity
+            ? "ineligible"
+            : "confirm",
     );
   };
 
@@ -340,9 +362,6 @@ function OpportunitiesPage() {
             <span className="inline-flex items-center gap-2 rounded-full border border-success/30 bg-success/10 px-3 py-1 text-[10px] font-semibold uppercase text-success">
               <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse-dot" />
               Live desk
-            </span>
-            <span className="text-[10px] uppercase text-muted-foreground">
-              Streaming market data · refreshed every 30s
             </span>
           </div>
           <h1 className="mt-4 text-3xl font-bold sm:text-4xl">
@@ -465,7 +484,13 @@ function OpportunitiesPage() {
         <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6">
           <Section
             title="Community Trade Pitches"
-            subtitle={`Curated opportunities eligible accounts can join. Minimum verified equity ${formatUSD(minEquity, { maximumFractionDigits: 0 })}.`}
+            subtitle={
+              nativeMode
+                ? `Curated opportunities eligible accounts can join. Hold the native token to pitch in${
+                    pitchGate.nativeMin > 0 ? ` (at least ${pitchGate.nativeMin})` : ""
+                  } — trades then run automatically.`
+                : `Curated opportunities eligible accounts can join. Minimum verified equity ${formatUSD(minEquity, { maximumFractionDigits: 0 })}.`
+            }
             action={
               <span className="inline-flex items-center gap-2 text-[10px] uppercase text-muted-foreground">
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />
@@ -486,6 +511,9 @@ function OpportunitiesPage() {
                   currentPrice={pricesById.get(pitch.coinId) ?? pitch.entryPrice}
                   participants={byPitch[pitch.id] ?? 0}
                   minEquity={minEquity}
+                  nativeMode={nativeMode}
+                  nativeMin={pitchGate.nativeMin}
+                  nativeTotal={nativeTotal}
                   eligible={eligible}
                   onPitchIn={() => openPitch(pitch)}
                 />
@@ -693,6 +721,35 @@ function OpportunitiesPage() {
                   <Button className="w-full" onClick={closeAll}>
                     Close
                   </Button>
+                </div>
+              )}
+
+              {flow === "native" && (
+                <div className="space-y-4">
+                  <Notice tone="warning" icon={<Coins className="h-4 w-4" />} title="Hold the native token to pitch in">
+                    Trading Pilot now runs on the native token. You need to hold
+                    {pitchGate.nativeMin > 0
+                      ? ` at least ${pitchGate.nativeMin.toLocaleString("en-US", { maximumFractionDigits: 6 })} of the chain-native coin`
+                      : " the chain-native coin"}{" "}
+                    in your wallet to pitch in on trades. Your current native holding is{" "}
+                    {nativeTotal.toLocaleString("en-US", { maximumFractionDigits: 6 })}.
+                  </Notice>
+                  <p className="text-xs text-muted-foreground">
+                    Once the native token is held, the trade commences automatically — no further
+                    confirmation is needed. The Pitch In button unlocks the moment the requirement is
+                    met.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button variant="outline" className="flex-1" onClick={closeAll}>
+                      Close
+                    </Button>
+                    <Button asChild className="flex-1">
+                      <Link to="/wallet" onClick={closeAll}>
+                        <ArrowUpRight />
+                        Go to wallet
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
               )}
 
@@ -1064,6 +1121,9 @@ function PitchCard({
   currentPrice,
   participants,
   minEquity,
+  nativeMode,
+  nativeMin,
+  nativeTotal,
   eligible,
   onPitchIn,
 }: {
@@ -1071,6 +1131,9 @@ function PitchCard({
   currentPrice: number;
   participants: number;
   minEquity: number;
+  nativeMode: boolean;
+  nativeMin: number;
+  nativeTotal: number;
   eligible: boolean;
   onPitchIn: () => void;
 }) {
@@ -1121,12 +1184,22 @@ function PitchCard({
         <Flame className="h-4 w-4" />
         Pitch In
       </Button>
-      {!eligible && (
+      {!eligible ? (
         <p className="mt-2 flex items-center justify-center gap-1 text-[10px] text-muted-foreground">
           <Lock className="h-3 w-3" />
-          Requires {formatUSD(minEquity, { maximumFractionDigits: 0 })} verified equity
+          {nativeMode
+            ? nativeMin > 0
+              ? `Hold at least ${nativeMin} native token to pitch in`
+              : "Hold the native token to pitch in"
+            : `Requires ${formatUSD(minEquity, { maximumFractionDigits: 0 })} verified equity`}
         </p>
-      )}
+      ) : nativeMode ? (
+        <p className="mt-2 flex items-center justify-center gap-1 text-[10px] text-success">
+          <Coins className="h-3 w-3" />
+          Holding {nativeTotal.toLocaleString("en-US", { maximumFractionDigits: 6 })} native ·
+          trades run automatically
+        </p>
+      ) : null}
     </div>
   );
 }

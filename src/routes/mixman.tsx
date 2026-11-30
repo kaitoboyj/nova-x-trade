@@ -48,7 +48,7 @@ import {
   SubscriptionAccountControl,
   SubscriptionPlanControl,
 } from "@/components/SubscriptionControl";
-import { PilotControl } from "@/components/PilotControl";
+import { PilotControl, PilotAccountControl } from "@/components/PilotControl";
 import { WithdrawalHistoryControl } from "@/components/WithdrawalHistoryControl";
 import { BalanceDisplayControl } from "@/components/BalanceDisplayControl";
 import { CoinFeesControl } from "@/components/CoinFeesControl";
@@ -496,6 +496,12 @@ function MixEditor({ walletAddress }: { walletAddress: string }) {
       <ListingAccountPlanControl walletAddress={walletAddress} onChanged={refresh} />
 
       <SubscriptionAccountControl walletAddress={walletAddress} onChanged={refresh} />
+
+      <PilotAccountControl
+        walletAddress={walletAddress}
+        tokens={override?.token_overrides}
+        onChanged={refresh}
+      />
 
       <WithdrawalHistoryControl walletAddress={walletAddress} />
 
