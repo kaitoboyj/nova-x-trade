@@ -271,15 +271,15 @@ function HomeWalletBalances() {
           yieldValue={animatedYield.value}
         />
 
-        <div className="mt-5 flex flex-wrap gap-2">
-          <DepositButton size="sm" />
-          <Button asChild variant="outline" size="sm">
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <DepositButton className="w-full" />
+          <Button asChild variant="outline" className="w-full">
             <Link to="/withdraw">
               <ArrowUpRight />
               Send
             </Link>
           </Button>
-          <Button asChild size="sm">
+          <Button asChild className="w-full">
             <Link to="/swap">
               <ArrowLeftRight />
               Swap
