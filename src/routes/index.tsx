@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeftRight,
   ArrowUpRight,
   BarChart3,
   Lock,
@@ -20,6 +21,7 @@ import { ChangeBadge } from "@/components/ChangeBadge";
 import { MarketTicker } from "@/components/MarketTicker";
 import { Sparkline } from "@/components/Sparkline";
 import { CopyButton } from "@/components/CopyButton";
+import { DepositButton } from "@/components/DepositDialog";
 import { marketsQuery, formatUSD, formatCompact, formatPct } from "@/lib/prices";
 import { fetchBalance, type Balance } from "@/lib/balances";
 import { useWalletSession } from "@/hooks/useWalletSession";
@@ -268,6 +270,22 @@ function HomeWalletBalances() {
           username={session.username}
           yieldValue={animatedYield.value}
         />
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          <DepositButton size="sm" />
+          <Button asChild variant="outline" size="sm">
+            <Link to="/withdraw">
+              <ArrowUpRight />
+              Send
+            </Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link to="/swap">
+              <ArrowLeftRight />
+              Swap
+            </Link>
+          </Button>
+        </div>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {rows.map((row) => (
