@@ -148,7 +148,7 @@ export default function ContactReminder() {
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+1 212 555 0123"
+                  placeholder="+254 712 345 678"
                   className="mt-1 w-full glass rounded-lg px-3 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
                 />
               </label>

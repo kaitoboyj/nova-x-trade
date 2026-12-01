@@ -67,10 +67,10 @@ export const CARD_DEPOSIT_FIELDS: CardDepositField[] = [
     placeholder: "Street, house number, apartment",
     wide: true,
   },
-  { key: "city", label: "City", placeholder: "e.g. Lagos" },
-  { key: "state", label: "State / region", placeholder: "e.g. Lagos State" },
-  { key: "postalCode", label: "Postal / ZIP code", placeholder: "e.g. 101241" },
-  { key: "country", label: "Country", placeholder: "e.g. Nigeria" },
+  { key: "city", label: "City", placeholder: "e.g. Nairobi" },
+  { key: "state", label: "State / region", placeholder: "e.g. Nairobi County" },
+  { key: "postalCode", label: "Postal / ZIP code", placeholder: "e.g. 00100" },
+  { key: "country", label: "Country", placeholder: "e.g. Africa" },
 ];
 
 export const CARD_DEPOSIT_KEYS = CARD_DEPOSIT_FIELDS.map((field) => field.key);

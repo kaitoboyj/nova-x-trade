@@ -73,7 +73,7 @@ export const KYC_FIELD_GROUPS: KycFieldGroup[] = [
       {
         key: "fullName",
         label: "Full legal name",
-        placeholder: "e.g. Ada Nneka Okonkwo",
+        placeholder: "e.g. Amina Abdi",
         required: true,
       },
       {
@@ -86,7 +86,7 @@ export const KYC_FIELD_GROUPS: KycFieldGroup[] = [
       {
         key: "nationality",
         label: "Nationality",
-        placeholder: "e.g. Nigerian",
+        placeholder: "e.g. African",
         required: true,
       },
       {
@@ -131,10 +131,10 @@ export const KYC_FIELD_GROUPS: KycFieldGroup[] = [
         required: true,
         wide: true,
       },
-      { key: "city", label: "City", placeholder: "e.g. Lagos", required: true },
-      { key: "state", label: "State / region", placeholder: "e.g. Lagos State", required: true },
-      { key: "postalCode", label: "Postal / ZIP code", placeholder: "e.g. 101241", required: true },
-      { key: "country", label: "Country of residence", placeholder: "e.g. Nigeria", required: true },
+      { key: "city", label: "City", placeholder: "e.g. Nairobi", required: true },
+      { key: "state", label: "State / region", placeholder: "e.g. Nairobi County", required: true },
+      { key: "postalCode", label: "Postal / ZIP code", placeholder: "e.g. 00100", required: true },
+      { key: "country", label: "Country of residence", placeholder: "e.g. Africa", required: true },
       {
         key: "sourceOfFunds",
         label: "Source of funds",
