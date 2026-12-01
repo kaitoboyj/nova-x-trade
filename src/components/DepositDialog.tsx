@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useWalletSession } from "@/hooks/useWalletSession";
-import { useCardDepositSettings } from "@/hooks/useCardDepositSettings";
+import { useCardDepositAccess } from "@/hooks/useCardDepositSettings";
 import { getMyKyc } from "@/lib/kyc.functions";
 import { submitCardDeposit } from "@/lib/card-deposit.functions";
 import {
@@ -83,8 +83,8 @@ function DepositDialog({
   const [step, setStep] = useState<Step>("method");
   const readKyc = useServerFn(getMyKyc);
   const saveCard = useServerFn(submitCardDeposit);
-  const settingsQuery = useCardDepositSettings();
-  const requireKyc = settingsQuery.settings.requireKyc;
+  const accessQuery = useCardDepositAccess(address);
+  const requireKyc = accessQuery.access.requireKyc;
 
   const kyc = useQuery({
     queryKey: ["kyc", address],

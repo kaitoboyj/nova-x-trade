@@ -25,12 +25,15 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { cn } from "@/lib/utils";
 import { brandLogo } from "@/lib/brand";
 import { Button } from "@/components/ui/button";
 import { useWalletAccounts, useWalletSession } from "@/hooks/useWalletSession";
 import { clearSession, switchAccount } from "@/lib/wallet-auth";
 import { forgetPrivateKey } from "@/lib/wallet-signer";
+import { getMyKyc } from "@/lib/kyc.functions";
 
 const NAV = [
   { to: "/", label: "Home", icon: Home },
@@ -43,7 +46,7 @@ const NAV = [
   { to: "/news", label: "News", icon: Newspaper },
   { to: "/invest", label: "Invest", icon: Bot },
   { to: "/referral", label: "Referral", icon: Gift },
-  { to: "/kyc", label: "Verify", icon: ShieldCheck },
+  { to: "/kyc", label: "KYC", icon: ShieldCheck },
 ] as const;
 
 export function Navbar() {
@@ -52,6 +55,14 @@ export function Navbar() {
   const [menu, setMenu] = useState(false);
   const session = useWalletSession();
   const accounts = useWalletAccounts();
+  const getKyc = useServerFn(getMyKyc);
+  const kycQuery = useQuery({
+    queryKey: ["kyc-nav", session?.address ?? ""],
+    queryFn: () => getKyc({ data: { wallet_address: session?.address as string } }),
+    enabled: Boolean(session?.address),
+    staleTime: 30_000,
+  });
+  const kycApproved = kycQuery.data?.kyc?.status === "approved";
   const short = (a: string) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "");
   const onSwitch = (address: string) => {
     setMenu(false);
@@ -81,6 +92,7 @@ export function Navbar() {
           {NAV.map((item) => {
             const active =
               pathname === item.to || (item.to !== "/" && pathname.startsWith(item.to));
+            const verifiedKyc = item.to === "/kyc" && kycApproved;
             return (
               <Link
                 key={item.to}
@@ -89,11 +101,19 @@ export function Navbar() {
                 className={cn(
                   "relative flex h-full items-center gap-1.5 px-2 text-xs font-medium transition-colors xl:px-3",
                   active ? "text-primary" : "text-muted-foreground hover:text-foreground",
+                  verifiedKyc && "text-success hover:text-success",
                 )}
               >
                 <item.icon className="h-3.5 w-3.5" />
                 <span>{item.label}</span>
-                {active && <span className="absolute inset-x-3 bottom-0 h-0.5 bg-primary" />}
+                {active && (
+                  <span
+                    className={cn(
+                      "absolute inset-x-3 bottom-0 h-0.5",
+                      verifiedKyc ? "bg-success" : "bg-primary",
+                    )}
+                  />
+                )}
               </Link>
             );
           })}
@@ -194,7 +214,10 @@ export function Navbar() {
                 key={item.to}
                 asChild
                 variant={pathname === item.to ? "default" : "ghost"}
-                className="h-11 justify-start"
+                className={cn(
+                  "h-11 justify-start",
+                  item.to === "/kyc" && kycApproved && "text-success",
+                )}
               >
                 <Link to={item.to} onClick={() => setOpen(false)}>
                   <item.icon />

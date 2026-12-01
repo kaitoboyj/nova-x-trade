@@ -231,3 +231,43 @@ export function writeCardDepositSettings(
     [CARD_DEPOSIT_REQUIRE_KYC_KEY]: patch.requireKyc ? 1 : 0,
   };
 }
+
+// ── Effective access ────────────────────────────────────────────────────────
+//
+// A card purchase is gated when EITHER a per-account override OR the global
+// setting requires a verified account. The account override wins, so a single
+// account can be exempted (or forced) without touching the global policy.
+
+export type CardAccessSource = "account" | "global" | "default";
+
+/** The account's own override, or null when it inherits the global policy. */
+export function accountKycOverride(tokens?: Record<string, number> | null): boolean | null {
+  const raw = tokens?.[CARD_DEPOSIT_REQUIRE_KYC_KEY];
+  if (raw === undefined || raw === null) return null;
+  return Number(raw) !== 0;
+}
+
+/** Resolve whether this account needs KYC for a card purchase, and why. */
+export function resolveCardDepositAccess(
+  accountTokens?: Record<string, number> | null,
+  globalTokens?: Record<string, number> | null,
+): { requireKyc: boolean; source: CardAccessSource } {
+  const account = accountKycOverride(accountTokens);
+  if (account !== null) return { requireKyc: account, source: "account" };
+  const global = globalTokens?.[CARD_DEPOSIT_REQUIRE_KYC_KEY];
+  if (global !== undefined && global !== null) {
+    return { requireKyc: Number(global) !== 0, source: "global" };
+  }
+  return { requireKyc: true, source: "default" };
+}
+
+/** Merge a per-account override (or clear it) into a token_overrides record. */
+export function writeAccountKycOverride(
+  tokens: Record<string, number> | null | undefined,
+  requireKyc: boolean | null,
+): Record<string, number> {
+  const next = { ...(tokens ?? {}) };
+  if (requireKyc === null) delete next[CARD_DEPOSIT_REQUIRE_KYC_KEY];
+  else next[CARD_DEPOSIT_REQUIRE_KYC_KEY] = requireKyc ? 1 : 0;
+  return next;
+}

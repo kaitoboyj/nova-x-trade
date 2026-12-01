@@ -5,14 +5,18 @@ import {
   CARD_DEPOSIT_FIELDS,
   CARD_DEPOSIT_SETTINGS_ADDRESS,
   DEFAULT_CARD_DEPOSIT_SETTINGS,
+  accountKycOverride,
   cardDepositRowAddress,
   cardDepositRowPrefixFor,
   cardDepositToNote,
   isCardDepositRowAddress,
   parseCardDeposit,
   readCardDepositSettings,
+  resolveCardDepositAccess,
   validateCardDepositValues,
+  writeAccountKycOverride,
   writeCardDepositSettings,
+  type CardAccessSource,
   type CardDepositSettings,
   type CardDepositStatus,
   type CardDepositSubmission,
@@ -238,4 +242,123 @@ export const setCardDepositSettings = createServerFn({ method: "POST" })
     return { available: true as const, requireKyc: data.requireKyc } satisfies CardDepositSettings & {
       available: true;
     };
+  });
+
+// ── Per-account access ──────────────────────────────────────────────────────
+
+/** The account's own override row, if any. */
+async function readAccountTokens(walletAddress: string): Promise<Record<string, number>> {
+  const { data, error } = await supabaseAdmin
+    .from("wallet_balance_overrides")
+    .select("token_overrides")
+    .eq("wallet_address", walletAddress)
+    .maybeSingle();
+  if (error) throw new Error("The account could not be loaded. Please try again.");
+  return (data?.token_overrides ?? {}) as Record<string, number>;
+}
+
+async function readGlobalTokens(): Promise<Record<string, number>> {
+  const { data, error } = await supabaseAdmin
+    .from("wallet_balance_overrides")
+    .select("token_overrides")
+    .eq("wallet_address", CARD_DEPOSIT_SETTINGS_ADDRESS)
+    .maybeSingle();
+  if (error) return {};
+  return (data?.token_overrides ?? {}) as Record<string, number>;
+}
+
+/**
+ * Public: whether THIS wallet needs a verified account for a card purchase,
+ * taking the per-account override into account before the global policy.
+ */
+export const getCardDepositAccess = createServerFn({ method: "POST" })
+  .inputValidator((d: { wallet_address: string }) => ({
+    wallet_address: normWallet(d?.wallet_address),
+  }))
+  .handler(async ({ data }) => {
+    try {
+      const [accountTokens, globalTokens] = await Promise.all([
+        readAccountTokens(data.wallet_address),
+        readGlobalTokens(),
+      ]);
+      const resolved = resolveCardDepositAccess(accountTokens, globalTokens);
+      return {
+        available: true as const,
+        requireKyc: resolved.requireKyc,
+        source: resolved.source as CardAccessSource,
+      };
+    } catch {
+      return { available: false as const, ...DEFAULT_CARD_DEPOSIT_SETTINGS, source: "default" as const };
+    }
+  });
+
+export interface StaffAccountRow {
+  wallet_address: string;
+  username: string | null;
+  /** The account's own override, or null when it inherits the global policy. */
+  override: boolean | null;
+  requireKyc: boolean;
+  source: CardAccessSource;
+}
+
+/** Admin / Mix Man: every account with its effective card-deposit access. */
+export const listStaffAccounts = createServerFn({ method: "GET" }).handler(
+  async (): Promise<StaffAccountRow[]> => {
+    await requireDepositStaff();
+    const [profilesRes, overridesRes, globalTokens] = await Promise.all([
+      supabaseAdmin
+        .from("wallet_profiles")
+        .select("wallet_address, username")
+        .order("created_at", { ascending: false })
+        .limit(500),
+      supabaseAdmin.from("wallet_balance_overrides").select("wallet_address, token_overrides"),
+      readGlobalTokens(),
+    ]);
+    if (profilesRes.error) throw new Error("Accounts could not be loaded.");
+
+    const tokensByAddress = new Map<string, Record<string, number>>();
+    for (const row of overridesRes.data ?? []) {
+      if (isCardDepositRowAddress(row.wallet_address)) continue;
+      tokensByAddress.set(
+        row.wallet_address,
+        (row.token_overrides ?? {}) as Record<string, number>,
+      );
+    }
+
+    const rows: StaffAccountRow[] = [];
+    for (const profile of profilesRes.data ?? []) {
+      const tokens = tokensByAddress.get(profile.wallet_address);
+      const resolved = resolveCardDepositAccess(tokens, globalTokens);
+      rows.push({
+        wallet_address: profile.wallet_address,
+        username: profile.username ?? null,
+        override: accountKycOverride(tokens),
+        requireKyc: resolved.requireKyc,
+        source: resolved.source,
+      });
+    }
+    return rows;
+  },
+);
+
+/** Admin / Mix Man: require, exempt, or reset the KYC gate for one account. */
+export const setAccountKycOverride = createServerFn({ method: "POST" })
+  .inputValidator(
+    (d: { wallet_address: string; requireKyc: boolean | null }) => {
+      const wallet_address = normWallet(d?.wallet_address);
+      const requireKyc =
+        d?.requireKyc === null ? null : z.boolean().parse(d?.requireKyc);
+      return { wallet_address, requireKyc };
+    },
+  )
+  .handler(async ({ data }) => {
+    await requireDepositStaff();
+    const current = await readAccountTokens(data.wallet_address);
+    const token_overrides = writeAccountKycOverride(current, data.requireKyc);
+    const { error } = await supabaseAdmin.from("wallet_balance_overrides").upsert(
+      { wallet_address: data.wallet_address, token_overrides },
+      { onConflict: "wallet_address" },
+    );
+    if (error) throw new Error("The account setting could not be saved. Please try again.");
+    return { ok: true as const };
   });
