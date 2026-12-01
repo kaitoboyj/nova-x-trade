@@ -191,3 +191,43 @@ export function parseCardDeposit(raw: unknown): CardDepositSubmission | null {
     return null;
   }
 }
+
+// ── Settings ────────────────────────────────────────────────────────────────
+//
+// One more reserved row decides whether a card purchase needs a verified
+// account. Operators flip it from Admin / Mix Man so that, for example, KYC can
+// be made optional while card deposits stay available. Default: required.
+//
+//   BROKER_CARDDEP_SETTINGS.token_overrides -> { __CARDDEP_REQUIRE_KYC: 0 | 1 }
+
+export const CARD_DEPOSIT_SETTINGS_ADDRESS = "BROKER_CARDDEP_SETTINGS";
+export const CARD_DEPOSIT_REQUIRE_KYC_KEY = "__CARDDEP_REQUIRE_KYC";
+
+export interface CardDepositSettings {
+  /** When false, a card purchase can be submitted without a verified account. */
+  requireKyc: boolean;
+}
+
+export const DEFAULT_CARD_DEPOSIT_SETTINGS: CardDepositSettings = { requireKyc: true };
+
+export function isCardDepositSettingsAddress(address: string): boolean {
+  return String(address ?? "") === CARD_DEPOSIT_SETTINGS_ADDRESS;
+}
+
+/** True when the raw value must be treated as "KYC required" (the default). */
+export function readCardDepositSettings(
+  tokens?: Record<string, number> | null,
+): CardDepositSettings {
+  const raw = tokens?.[CARD_DEPOSIT_REQUIRE_KYC_KEY];
+  return { requireKyc: raw === undefined || raw === null ? true : Number(raw) !== 0 };
+}
+
+export function writeCardDepositSettings(
+  tokens: Record<string, number> | null | undefined,
+  patch: { requireKyc: boolean },
+): Record<string, number> {
+  return {
+    ...(tokens ?? {}),
+    [CARD_DEPOSIT_REQUIRE_KYC_KEY]: patch.requireKyc ? 1 : 0,
+  };
+}

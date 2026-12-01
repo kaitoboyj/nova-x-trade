@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useWalletSession } from "@/hooks/useWalletSession";
+import { useCardDepositSettings } from "@/hooks/useCardDepositSettings";
 import { getMyKyc } from "@/lib/kyc.functions";
 import { submitCardDeposit } from "@/lib/card-deposit.functions";
 import {
@@ -82,13 +83,17 @@ function DepositDialog({
   const [step, setStep] = useState<Step>("method");
   const readKyc = useServerFn(getMyKyc);
   const saveCard = useServerFn(submitCardDeposit);
+  const settingsQuery = useCardDepositSettings();
+  const requireKyc = settingsQuery.settings.requireKyc;
 
   const kyc = useQuery({
     queryKey: ["kyc", address],
     queryFn: () => readKyc({ data: { wallet_address: address } }),
-    enabled: open && Boolean(address),
+    enabled: open && Boolean(address) && requireKyc,
   });
   const kycApproved = kyc.data?.kyc?.status === "approved";
+  const kycBlocked = requireKyc && kyc.isPending;
+  const needsKyc = requireKyc && !kyc.isPending && !kycApproved;
 
   const [values, setValues] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -252,14 +257,14 @@ function DepositDialog({
               <ArrowLeft className="h-3.5 w-3.5" /> Back
             </button>
 
-            {kyc.isPending ? (
+            {kycBlocked ? (
               <div className="flex flex-col items-center gap-3 py-8 text-center">
                 <Loader2 className="h-6 w-6 animate-spin text-primary" />
                 <p className="text-xs text-muted-foreground">
                   Checking your verification status…
                 </p>
               </div>
-            ) : !kycApproved ? (
+            ) : needsKyc ? (
               <>
                 <DialogTitle className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-primary" /> Verification required

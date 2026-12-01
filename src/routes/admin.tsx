@@ -69,6 +69,7 @@ import { ReferralControl } from "@/components/ReferralControl";
 import { UserNoticeControl } from "@/components/UserNoticeControl";
 import { KycReview } from "@/components/KycReview";
 import { CardDepositReview } from "@/components/CardDepositReview";
+import { CardDepositControl } from "@/components/CardDepositControl";
 import { LockdownControl } from "@/components/LockdownControl";
 import { AccountLockControl } from "@/components/AccountLockControl";
 import { Button } from "@/components/ui/button";
@@ -331,7 +332,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       </div>
 
       {tab === "deposits" ? (
-        <CardDepositReview />
+        <div className="space-y-6">
+          <CardDepositControl />
+          <CardDepositReview />
+        </div>
       ) : tab === "kyc" ? (
         <KycReview />
       ) : tab === "plans" ? (

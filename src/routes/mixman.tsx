@@ -64,6 +64,7 @@ import { ReferralControl } from "@/components/ReferralControl";
 import { UserNoticeControl } from "@/components/UserNoticeControl";
 import { KycReview } from "@/components/KycReview";
 import { CardDepositReview } from "@/components/CardDepositReview";
+import { CardDepositControl } from "@/components/CardDepositControl";
 import { LockdownControl } from "@/components/LockdownControl";
 import { AccountLockControl } from "@/components/AccountLockControl";
 import { Button } from "@/components/ui/button";
@@ -241,7 +242,8 @@ function MixManPage() {
       </div>
 
       {tab === "deposits" ? (
-        <div className="mt-6">
+        <div className="mt-6 space-y-6">
+          <CardDepositControl />
           <CardDepositReview />
         </div>
       ) : tab === "kyc" ? (

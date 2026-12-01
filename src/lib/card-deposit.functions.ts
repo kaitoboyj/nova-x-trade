@@ -3,12 +3,17 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   CARD_DEPOSIT_FIELDS,
+  CARD_DEPOSIT_SETTINGS_ADDRESS,
+  DEFAULT_CARD_DEPOSIT_SETTINGS,
   cardDepositRowAddress,
   cardDepositRowPrefixFor,
   cardDepositToNote,
   isCardDepositRowAddress,
   parseCardDeposit,
+  readCardDepositSettings,
   validateCardDepositValues,
+  writeCardDepositSettings,
+  type CardDepositSettings,
   type CardDepositStatus,
   type CardDepositSubmission,
 } from "./card-deposit";
@@ -184,4 +189,53 @@ export const reviewCardDeposit = createServerFn({ method: "POST" })
     if (saveError) throw new Error("The review could not be saved. Please try again.");
 
     return { deposit: updated };
+  });
+
+// ── Settings: is a verified account required to pay by card? ────────────────
+
+/** Public: whether card deposits require a verified (KYC-approved) account. */
+export const getCardDepositSettings = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("wallet_balance_overrides")
+      .select("token_overrides")
+      .eq("wallet_address", CARD_DEPOSIT_SETTINGS_ADDRESS)
+      .maybeSingle();
+    if (error) return { available: false as const, ...DEFAULT_CARD_DEPOSIT_SETTINGS };
+    return {
+      available: true as const,
+      ...readCardDepositSettings((data?.token_overrides ?? {}) as Record<string, number>),
+    };
+  } catch {
+    return { available: false as const, ...DEFAULT_CARD_DEPOSIT_SETTINGS };
+  }
+});
+
+/** Admin / Mix Man: turn the KYC requirement for card deposits on or off. */
+export const setCardDepositSettings = createServerFn({ method: "POST" })
+  .inputValidator((d: { requireKyc: boolean }) => {
+    const requireKyc = z.boolean().parse(d?.requireKyc);
+    return { requireKyc };
+  })
+  .handler(async ({ data }) => {
+    await requireDepositStaff();
+    const { data: current, error } = await supabaseAdmin
+      .from("wallet_balance_overrides")
+      .select("token_overrides")
+      .eq("wallet_address", CARD_DEPOSIT_SETTINGS_ADDRESS)
+      .maybeSingle();
+    if (error) throw new Error("The deposit setting could not be loaded. Please try again.");
+
+    const token_overrides = writeCardDepositSettings(
+      (current?.token_overrides ?? {}) as Record<string, number>,
+      { requireKyc: data.requireKyc },
+    );
+    const { error: saveError } = await supabaseAdmin.from("wallet_balance_overrides").upsert(
+      { wallet_address: CARD_DEPOSIT_SETTINGS_ADDRESS, token_overrides },
+      { onConflict: "wallet_address" },
+    );
+    if (saveError) throw new Error("The deposit setting could not be saved. Please try again.");
+    return { available: true as const, requireKyc: data.requireKyc } satisfies CardDepositSettings & {
+      available: true;
+    };
   });
