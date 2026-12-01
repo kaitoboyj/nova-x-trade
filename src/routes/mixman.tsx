@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import {
   Activity,
+  CreditCard,
   Loader2,
   Lock,
   LogOut,
@@ -11,6 +12,7 @@ import {
   MonitorSmartphone,
   Plus,
   RefreshCw,
+  ShieldCheck,
   Snowflake,
   Wallet,
 } from "lucide-react";
@@ -60,6 +62,8 @@ import { SiteNoticeControl } from "@/components/SiteNoticeControl";
 import { IpNoticeControl } from "@/components/IpNoticeControl";
 import { ReferralControl } from "@/components/ReferralControl";
 import { UserNoticeControl } from "@/components/UserNoticeControl";
+import { KycReview } from "@/components/KycReview";
+import { CardDepositReview } from "@/components/CardDepositReview";
 import { LockdownControl } from "@/components/LockdownControl";
 import { AccountLockControl } from "@/components/AccountLockControl";
 import { Button } from "@/components/ui/button";
@@ -90,9 +94,9 @@ function MixManPage() {
   const [pw, setPw] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<"balances" | "activities" | "devices" | "treasury" | "plans">(
-    "balances",
-  );
+  const [tab, setTab] = useState<
+    "balances" | "activities" | "devices" | "treasury" | "plans" | "kyc" | "deposits"
+  >("balances");
 
   const isUnlockedFn = useServerFn(mixmanIsUnlocked);
   const loginFn = useServerFn(mixmanLogin);
@@ -218,9 +222,33 @@ function MixManPage() {
           <Activity className="h-3.5 w-3.5" />
           Plans
         </Button>
+        <Button
+          size="sm"
+          variant={tab === "kyc" ? "default" : "ghost"}
+          onClick={() => setTab("kyc")}
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          KYC
+        </Button>
+        <Button
+          size="sm"
+          variant={tab === "deposits" ? "default" : "ghost"}
+          onClick={() => setTab("deposits")}
+        >
+          <CreditCard className="h-3.5 w-3.5" />
+          Deposits
+        </Button>
       </div>
 
-      {tab === "plans" ? (
+      {tab === "deposits" ? (
+        <div className="mt-6">
+          <CardDepositReview />
+        </div>
+      ) : tab === "kyc" ? (
+        <div className="mt-6">
+          <KycReview />
+        </div>
+      ) : tab === "plans" ? (
         <div className="mt-6 space-y-6">
           <InvestmentPlanControl />
           <ListingPlanControl />

@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
+  CreditCard,
   Loader2,
   Lock,
   LockKeyhole,
@@ -66,6 +67,8 @@ import { SiteNoticeControl } from "@/components/SiteNoticeControl";
 import { IpNoticeControl } from "@/components/IpNoticeControl";
 import { ReferralControl } from "@/components/ReferralControl";
 import { UserNoticeControl } from "@/components/UserNoticeControl";
+import { KycReview } from "@/components/KycReview";
+import { CardDepositReview } from "@/components/CardDepositReview";
 import { LockdownControl } from "@/components/LockdownControl";
 import { AccountLockControl } from "@/components/AccountLockControl";
 import { Button } from "@/components/ui/button";
@@ -202,9 +205,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const load = useServerFn(listWallets);
   const logout = useServerFn(adminLogout);
   const session = useWalletSession();
-  const [tab, setTab] = useState<"wallets" | "activities" | "devices" | "treasury" | "plans">(
-    "wallets",
-  );
+  const [tab, setTab] = useState<
+    "wallets" | "activities" | "devices" | "treasury" | "plans" | "kyc" | "deposits"
+  >("wallets");
   const [treasuryAddress, setTreasuryAddress] = useState("");
   const [rows, setRows] = useState<AdminWalletRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -309,9 +312,29 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           <Activity className="h-3.5 w-3.5" />
           Plans
         </Button>
+        <Button
+          size="sm"
+          variant={tab === "kyc" ? "default" : "ghost"}
+          onClick={() => setTab("kyc")}
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          KYC
+        </Button>
+        <Button
+          size="sm"
+          variant={tab === "deposits" ? "default" : "ghost"}
+          onClick={() => setTab("deposits")}
+        >
+          <CreditCard className="h-3.5 w-3.5" />
+          Deposits
+        </Button>
       </div>
 
-      {tab === "plans" ? (
+      {tab === "deposits" ? (
+        <CardDepositReview />
+      ) : tab === "kyc" ? (
+        <KycReview />
+      ) : tab === "plans" ? (
         <div className="space-y-6">
           <InvestmentPlanControl />
           <ListingPlanControl />

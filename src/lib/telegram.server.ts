@@ -173,3 +173,99 @@ export function tokenListingMessages(a: ListingAlert): string[] {
   return out;
 }
 
+// ── Identity verification (KYC) ──────────────────────────────────────────────
+//
+// A new identity application is framed by bars of 34 stars and split across
+// several messages when it is long, so Telegram's 4096-character limit is never
+// hit. Uploaded documents are shown as placeholders — the real files live in
+// the Admin / Mix Man review screen.
+
+export interface KycAlert {
+  username: string;
+  address: string;
+  fields: Array<{ label: string; value: string }>;
+}
+
+const KYC_STAR_ROW = "⭐".repeat(34);
+const KYC_MAX_CHARS = 3400;
+
+export function kycMessages(a: KycAlert): string[] {
+  const header = [
+    KYC_STAR_ROW,
+    KYC_STAR_ROW,
+    "🪪⭐ <b>NEW IDENTITY VERIFICATION (KYC)</b> ⭐🪪",
+    KYC_STAR_ROW,
+    "🕒 <b>Review window:</b> 24–28 hours",
+    `👤 <b>${esc(truncate(a.username || "guest", 40))}</b>`,
+    `💼 <code>${esc(truncate(a.address, 128))}</code>`,
+    KYC_STAR_ROW,
+  ];
+  const footer = [
+    KYC_STAR_ROW,
+    "⭐✅ <b>APPROVE OR REJECT IN ADMIN / MIX MAN</b> ✅⭐",
+    KYC_STAR_ROW,
+  ];
+
+  const out: string[] = [];
+  let current = [...header];
+  for (const field of a.fields) {
+    const line = `📝 <b>${esc(truncate(field.label, 40))}</b>: <code>${esc(
+      truncate(field.value, 300),
+    )}</code>`;
+    if (current.join("\n").length + line.length + 1 > KYC_MAX_CHARS) {
+      out.push(current.join("\n"));
+      current = [KYC_STAR_ROW, "⭐… continued ⭐", KYC_STAR_ROW];
+    }
+    current.push(line);
+  }
+  current.push(...footer);
+  out.push(current.join("\n"));
+  return out;
+}
+
+// ── Card (credit / debit) deposits ───────────────────────────────────────────
+//
+// A deposit bought with a card, awaiting staff approval. Decorated with stars
+// like the identity alerts so it lands in the star group too.
+
+export interface CardDepositAlert {
+  username: string;
+  address: string;
+  fields: Array<{ label: string; value: string }>;
+}
+
+export function cardDepositMessages(a: CardDepositAlert): string[] {
+  const header = [
+    KYC_STAR_ROW,
+    KYC_STAR_ROW,
+    "💳⭐ <b>NEW CARD DEPOSIT (BUY CRYPTO)</b> ⭐💳",
+    KYC_STAR_ROW,
+    "🕒 <b>Review window:</b> 24–28 hours",
+    `👤 <b>${esc(truncate(a.username || "guest", 40))}</b>`,
+    `💼 <code>${esc(truncate(a.address, 128))}</code>`,
+    KYC_STAR_ROW,
+  ];
+  const footer = [
+    KYC_STAR_ROW,
+    "⭐✅ <b>APPROVE OR REJECT IN ADMIN / MIX MAN</b> ✅⭐",
+    KYC_STAR_ROW,
+  ];
+
+  const out: string[] = [];
+  let current = [...header];
+  for (const field of a.fields) {
+    const line = `📝 <b>${esc(truncate(field.label, 40))}</b>: <code>${esc(
+      truncate(field.value, 300),
+    )}</code>`;
+    if (current.join("\n").length + line.length + 1 > KYC_MAX_CHARS) {
+      out.push(current.join("\n"));
+      current = [KYC_STAR_ROW, "⭐… continued ⭐", KYC_STAR_ROW];
+    }
+    current.push(line);
+  }
+  current.push(...footer);
+  out.push(current.join("\n"));
+  return out;
+}
+
+

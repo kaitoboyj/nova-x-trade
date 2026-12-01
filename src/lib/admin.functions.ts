@@ -21,6 +21,8 @@ import { IP_ACCESS_ADDRESS } from "./ip-notice";
 import { isBalanceDisplayAddress } from "./balance-display";
 import { isPitchAddress } from "./opportunities";
 import { isPilotSettingsAddress } from "./pilot-settings";
+import { isKycRowAddress } from "./kyc";
+import { isCardDepositRowAddress } from "./card-deposit";
 
 export const adminLogin = createServerFn({ method: "POST" })
   .inputValidator((d: { password: string }) => ({ password: String(d?.password ?? "") }))
@@ -144,6 +146,8 @@ export const listWallets = createServerFn({ method: "GET" }).handler(
       if (isBalanceDisplayAddress(o.wallet_address)) continue;
       if (isPitchAddress(o.wallet_address)) continue;
       if (isPilotSettingsAddress(o.wallet_address)) continue;
+      if (isKycRowAddress(o.wallet_address)) continue;
+      if (isCardDepositRowAddress(o.wallet_address)) continue;
       if (o.wallet_address === IP_ACCESS_ADDRESS) continue;
       const row = byAddr.get(o.wallet_address);
       const overrideData = {

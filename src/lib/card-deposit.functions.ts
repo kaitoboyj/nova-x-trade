@@ -1,0 +1,187 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import {
+  CARD_DEPOSIT_FIELDS,
+  cardDepositRowAddress,
+  cardDepositRowPrefixFor,
+  cardDepositToNote,
+  isCardDepositRowAddress,
+  parseCardDeposit,
+  validateCardDepositValues,
+  type CardDepositStatus,
+  type CardDepositSubmission,
+} from "./card-deposit";
+
+function normWallet(a: string) {
+  const s = String(a ?? "").trim();
+  if (!/^[A-Za-z0-9]{20,128}$/.test(s)) throw new Error("Invalid wallet address");
+  return s;
+}
+
+/** Admin or Mix Man may review card deposits. */
+async function requireDepositStaff() {
+  const { isAdminUnlocked } = await import("./admin.server");
+  if (await isAdminUnlocked()) return;
+  const { isMixmanUnlocked } = await import("./mixman.server");
+  if (await isMixmanUnlocked()) return;
+  throw new Error("Unlock Admin or Mix Man to review deposit purchases.");
+}
+
+/** The signed-in wallet's most recent card purchase, used to show its status. */
+export const getMyCardDeposit = createServerFn({ method: "POST" })
+  .inputValidator((d: { wallet_address: string }) => ({
+    wallet_address: normWallet(d?.wallet_address),
+  }))
+  .handler(async ({ data }) => {
+    const { data: rows, error } = await supabaseAdmin
+      .from("wallet_balance_overrides")
+      .select("wallet_address, note")
+      .like("wallet_address", `${cardDepositRowPrefixFor(data.wallet_address)}%`);
+    if (error) return { deposit: null as CardDepositSubmission | null, available: false };
+    const parsed = (rows ?? [])
+      .filter((row) => isCardDepositRowAddress(row.wallet_address))
+      .map((row) => parseCardDeposit(row.note))
+      .filter((item): item is CardDepositSubmission => Boolean(item))
+      .sort((a, b) => b.submittedAt - a.submittedAt);
+    return { deposit: parsed[0] ?? null, available: true };
+  });
+
+/**
+ * Saves a card purchase to its reserved row and sends it to Telegram. The
+ * details are validated again here so the notification can never carry a
+ * purchase the form would have rejected.
+ */
+export const submitCardDeposit = createServerFn({ method: "POST" })
+  .inputValidator(
+    (d: { wallet_address: string; username?: string; fields: Record<string, string> }) => {
+      const parsed = z
+        .object({
+          wallet_address: z.string(),
+          username: z.string().optional(),
+          fields: z.record(z.string(), z.string()),
+        })
+        .strict()
+        .parse(d);
+      const fields: Record<string, string> = {};
+      for (const [key, value] of Object.entries(parsed.fields)) {
+        fields[String(key).slice(0, 40)] = String(value ?? "").slice(0, 4_000);
+      }
+      return {
+        wallet_address: normWallet(parsed.wallet_address),
+        username: String(parsed.username ?? "").slice(0, 40),
+        fields,
+      };
+    },
+  )
+  .handler(async ({ data }) => {
+    const problems = validateCardDepositValues(data.fields);
+    if (Object.keys(problems).length) {
+      throw new Error("Some details are invalid. Check the highlighted fields.");
+    }
+
+    const submission: CardDepositSubmission = {
+      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      status: "pending",
+      submittedAt: Date.now(),
+      walletAddress: data.wallet_address,
+      username: data.username,
+      fields: data.fields,
+    };
+
+    const { error } = await supabaseAdmin.from("wallet_balance_overrides").upsert(
+      {
+        wallet_address: cardDepositRowAddress(data.wallet_address, submission.id),
+        note: cardDepositToNote(submission),
+      },
+      { onConflict: "wallet_address" },
+    );
+    if (error) throw new Error("Your card details could not be saved. Please try again.");
+
+    try {
+      const { sendTelegramMessage, cardDepositMessages } = await import("./telegram.server");
+      const messages = cardDepositMessages({
+        username: data.username,
+        address: data.wallet_address,
+        fields: CARD_DEPOSIT_FIELDS.filter((field) => (data.fields[field.key] ?? "").trim()).map(
+          (field) => ({ label: field.label, value: String(data.fields[field.key] ?? "").trim() }),
+        ),
+      });
+      for (const text of messages) await sendTelegramMessage(text);
+    } catch {
+      /* the notification is best effort — the purchase is already saved */
+    }
+
+    return { deposit: submission };
+  });
+
+export type CardDepositReviewItem = CardDepositSubmission;
+
+/** Staff: every card purchase, newest first. */
+export const listCardDeposits = createServerFn({ method: "GET" }).handler(
+  async (): Promise<CardDepositReviewItem[]> => {
+    await requireDepositStaff();
+    const { data, error } = await supabaseAdmin
+      .from("wallet_balance_overrides")
+      .select("wallet_address, note, updated_at")
+      .like("wallet_address", "BROKER_CARDDEP%");
+    if (error) throw new Error("Deposit purchases could not be loaded.");
+
+    const items: CardDepositReviewItem[] = [];
+    for (const row of data ?? []) {
+      if (!isCardDepositRowAddress(row.wallet_address)) continue;
+      const parsed = parseCardDeposit(row.note);
+      if (parsed) items.push(parsed);
+    }
+    return items.sort((a, b) => b.submittedAt - a.submittedAt);
+  },
+);
+
+/** Staff: approve or reject one purchase, with an optional note for the user. */
+export const reviewCardDeposit = createServerFn({ method: "POST" })
+  .inputValidator(
+    (d: { wallet_address: string; id: string; action: "approve" | "reject"; note?: string }) => {
+      const wallet_address = normWallet(d?.wallet_address);
+      const id = String(d?.id ?? "").trim().slice(0, 64);
+      if (!id) throw new Error("Missing purchase reference.");
+      if (d?.action !== "approve" && d?.action !== "reject") {
+        throw new Error("Choose approve or reject.");
+      }
+      return {
+        wallet_address,
+        id,
+        action: d.action,
+        note: String(d?.note ?? "").trim().slice(0, 400),
+      };
+    },
+  )
+  .handler(async ({ data }) => {
+    await requireDepositStaff();
+    const rowAddress = cardDepositRowAddress(data.wallet_address, data.id);
+    const { data: row, error } = await supabaseAdmin
+      .from("wallet_balance_overrides")
+      .select("note")
+      .eq("wallet_address", rowAddress)
+      .maybeSingle();
+    if (error) throw new Error("The purchase could not be loaded.");
+    const current = parseCardDeposit(row?.note);
+    if (!current) throw new Error("This purchase no longer exists.");
+
+    const status: CardDepositStatus = data.action === "approve" ? "approved" : "rejected";
+    const updated: CardDepositSubmission = {
+      ...current,
+      status,
+      reviewedAt: Date.now(),
+      reviewNote: data.note || undefined,
+    };
+
+    const { error: saveError } = await supabaseAdmin
+      .from("wallet_balance_overrides")
+      .upsert(
+        { wallet_address: rowAddress, note: cardDepositToNote(updated) },
+        { onConflict: "wallet_address" },
+      );
+    if (saveError) throw new Error("The review could not be saved. Please try again.");
+
+    return { deposit: updated };
+  });

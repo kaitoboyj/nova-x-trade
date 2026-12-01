@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
 import { Route as InvestRouteImport } from './routes/invest'
+import { Route as KycRouteImport } from './routes/kyc'
 import { Route as MarketsRouteImport } from './routes/markets'
 import { Route as MixmanRouteImport } from './routes/mixman'
 import { Route as NewsRouteImport } from './routes/news'
@@ -57,6 +58,11 @@ const HowItWorksRoute = HowItWorksRouteImport.update({
 const InvestRoute = InvestRouteImport.update({
   id: '/invest',
   path: '/invest',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KycRoute = KycRouteImport.update({
+  id: '/kyc',
+  path: '/kyc',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MarketsRoute = MarketsRouteImport.update({
@@ -191,6 +197,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/how-it-works': typeof HowItWorksRoute
   '/invest': typeof InvestRoute
+  '/kyc': typeof KycRoute
   '/markets': typeof MarketsRoute
   '/mixman': typeof MixmanRoute
   '/news': typeof NewsRoute
@@ -222,6 +229,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/how-it-works': typeof HowItWorksRoute
   '/invest': typeof InvestRoute
+  '/kyc': typeof KycRoute
   '/markets': typeof MarketsRoute
   '/mixman': typeof MixmanRoute
   '/news': typeof NewsRoute
@@ -254,6 +262,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/how-it-works': typeof HowItWorksRoute
   '/invest': typeof InvestRoute
+  '/kyc': typeof KycRoute
   '/markets': typeof MarketsRoute
   '/mixman': typeof MixmanRoute
   '/news': typeof NewsRoute
@@ -287,6 +296,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/how-it-works'
     | '/invest'
+    | '/kyc'
     | '/markets'
     | '/mixman'
     | '/news'
@@ -318,6 +328,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/how-it-works'
     | '/invest'
+    | '/kyc'
     | '/markets'
     | '/mixman'
     | '/news'
@@ -349,6 +360,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/how-it-works'
     | '/invest'
+    | '/kyc'
     | '/markets'
     | '/mixman'
     | '/news'
@@ -381,6 +393,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   HowItWorksRoute: typeof HowItWorksRoute
   InvestRoute: typeof InvestRoute
+  KycRoute: typeof KycRoute
   MarketsRoute: typeof MarketsRoute
   MixmanRoute: typeof MixmanRoute
   NewsRoute: typeof NewsRoute
@@ -436,6 +449,13 @@ declare module '@tanstack/react-router' {
       path: '/invest'
       fullPath: '/invest'
       preLoaderRoute: typeof InvestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/kyc': {
+      id: '/kyc'
+      path: '/kyc'
+      fullPath: '/kyc'
+      preLoaderRoute: typeof KycRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/markets': {
@@ -621,6 +641,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   HowItWorksRoute: HowItWorksRoute,
   InvestRoute: InvestRoute,
+  KycRoute: KycRoute,
   MarketsRoute: MarketsRoute,
   MixmanRoute: MixmanRoute,
   NewsRoute: NewsRoute,

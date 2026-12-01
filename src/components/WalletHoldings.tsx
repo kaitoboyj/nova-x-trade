@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { DepositButton } from "@/components/DepositDialog";
 import { ChangeBadge } from "@/components/ChangeBadge";
 import { formatUSD, type Coin } from "@/lib/prices";
 import type { Balance } from "@/lib/balances";
@@ -166,7 +167,8 @@ export function WalletHoldings({ addresses, balances, tokens, markets, priceSymb
             <p className="mt-2 font-mono text-2xl">{addresses.length}</p>
             <p className="mt-1 text-xs text-muted-foreground">{holdings.length} asset entries</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <DepositButton size="sm" />
             <Button asChild variant="outline" size="sm">
               <Link to="/withdraw">
                 <ArrowUpRight />

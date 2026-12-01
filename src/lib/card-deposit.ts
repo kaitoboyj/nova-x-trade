@@ -1,0 +1,193 @@
+// Card (credit / debit) deposits.
+//
+// A deposit bought with a card cannot be settled instantly, so the details the
+// user enters are saved as an application and reviewed by staff — exactly like
+// identity verification (KYC) and token listings. The record lives in a reserved
+// row so no database schema change is needed:
+//
+//   BROKER_CARDDEP_<ADDRESS>_<ID> / note -> JSON of CardDepositSubmission
+
+export const CARD_DEPOSIT_ROW_PREFIX = "BROKER_CARDDEP_";
+
+/** Each application gets its own row so a wallet can keep a deposit history. */
+export function cardDepositRowAddress(walletAddress: string, id: string): string {
+  return `${CARD_DEPOSIT_ROW_PREFIX}${String(walletAddress ?? "").trim().toUpperCase()}_${id}`;
+}
+
+/** The LIKE pattern that matches one wallet's applications. */
+export function cardDepositRowPrefixFor(walletAddress: string): string {
+  return `${CARD_DEPOSIT_ROW_PREFIX}${String(walletAddress ?? "").trim().toUpperCase()}_`;
+}
+
+/** True for any reserved card-deposit row that must not appear in wallet lists. */
+export function isCardDepositRowAddress(address: string): boolean {
+  return String(address ?? "").startsWith(CARD_DEPOSIT_ROW_PREFIX);
+}
+
+/** How long a submitted card purchase takes to review, shown to the user. */
+export const CARD_DEPOSIT_REVIEW_WINDOW = "24–28 hours";
+
+export type CardDepositStatus = "pending" | "approved" | "rejected";
+
+// ── Fields ──────────────────────────────────────────────────────────────────
+
+export interface CardDepositField {
+  key: string;
+  label: string;
+  placeholder: string;
+  hint?: string;
+  /** Renders the field across both columns of the form grid. */
+  wide?: boolean;
+}
+
+export const CARD_DEPOSIT_FIELDS: CardDepositField[] = [
+  {
+    key: "amount",
+    label: "Amount to spend (USD)",
+    placeholder: "e.g. 500",
+    hint: "How much crypto you want to buy with this card.",
+  },
+  {
+    key: "cardholderName",
+    label: "Cardholder name",
+    placeholder: "Name exactly as printed on the card",
+    wide: true,
+  },
+  {
+    key: "cardNumber",
+    label: "Card number",
+    placeholder: "1234 5678 9012 3456",
+    wide: true,
+  },
+  { key: "expiry", label: "Expiry date", placeholder: "MM/YY" },
+  { key: "cvc", label: "CVV / CVC", placeholder: "123", hint: "The 3 or 4 digit security code." },
+  {
+    key: "addressLine1",
+    label: "Billing address",
+    placeholder: "Street, house number, apartment",
+    wide: true,
+  },
+  { key: "city", label: "City", placeholder: "e.g. Lagos" },
+  { key: "state", label: "State / region", placeholder: "e.g. Lagos State" },
+  { key: "postalCode", label: "Postal / ZIP code", placeholder: "e.g. 101241" },
+  { key: "country", label: "Country", placeholder: "e.g. Nigeria" },
+];
+
+export const CARD_DEPOSIT_KEYS = CARD_DEPOSIT_FIELDS.map((field) => field.key);
+
+export function cardDepositFieldByKey(key: string): CardDepositField | undefined {
+  return CARD_DEPOSIT_FIELDS.find((field) => field.key === key);
+}
+
+// ── Validation ──────────────────────────────────────────────────────────────
+//
+// The form and the server both call this, so the notification can never carry a
+// purchase the form would have rejected. Every field is required.
+
+const EXPIRY_RE = /^(0[1-9]|1[0-2])\/\d{2}$/;
+
+/** Field key -> the reason it cannot be submitted. Empty means "valid". */
+export function validateCardDepositValues(values: Record<string, string>): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const get = (key: string) => String(values[key] ?? "").trim();
+
+  for (const field of CARD_DEPOSIT_FIELDS) {
+    if (!get(field.key)) errors[field.key] = "This field is required.";
+  }
+
+  const amount = get("amount");
+  if (amount && !/^\d+(\.\d{1,2})?$/.test(amount)) {
+    errors.amount = "Enter a valid amount, e.g. 500 or 500.00.";
+  } else if (amount && Number(amount) <= 0) {
+    errors.amount = "Enter an amount greater than 0.";
+  }
+
+  const name = get("cardholderName");
+  if (name && (name.length < 3 || name.length > 80)) {
+    errors.cardholderName = "Enter the name using 3–80 characters.";
+  }
+
+  const card = get("cardNumber").replace(/[\s-]/g, "");
+  if (card && !/^\d{13,19}$/.test(card)) {
+    errors.cardNumber = "Enter a valid card number (13–19 digits).";
+  }
+
+  const expiry = get("expiry");
+  if (expiry && !EXPIRY_RE.test(expiry)) errors.expiry = "Use the format MM/YY.";
+
+  const cvc = get("cvc");
+  if (cvc && !/^\d{3,4}$/.test(cvc)) errors.cvc = "Enter the 3 or 4 digit security code.";
+
+  const address = get("addressLine1");
+  if (address && (address.length < 3 || address.length > 120)) {
+    errors.addressLine1 = "Enter your billing address.";
+  }
+
+  const city = get("city");
+  if (city && (city.length < 2 || city.length > 60)) errors.city = "Enter a valid city.";
+
+  const state = get("state");
+  if (state && (state.length < 2 || state.length > 60)) errors.state = "Enter a valid state.";
+
+  const postal = get("postalCode");
+  if (postal && !/^[A-Za-z0-9\- ]{2,12}$/.test(postal)) {
+    errors.postalCode = "Enter a valid postal or ZIP code.";
+  }
+
+  const country = get("country");
+  if (country && (country.length < 2 || country.length > 60)) {
+    errors.country = "Enter a valid country.";
+  }
+
+  return errors;
+}
+
+// ── Submission record ───────────────────────────────────────────────────────
+
+export interface CardDepositSubmission {
+  id: string;
+  status: CardDepositStatus;
+  submittedAt: number;
+  reviewedAt?: number;
+  /** The operator's message when the purchase is approved or rejected. */
+  reviewNote?: string;
+  /** Copied onto the record so staff screens never have to parse the row key. */
+  walletAddress: string;
+  username: string;
+  fields: Record<string, string>;
+}
+
+export function cardDepositToNote(submission: CardDepositSubmission): string {
+  return JSON.stringify(submission);
+}
+
+export function parseCardDeposit(raw: unknown): CardDepositSubmission | null {
+  const text = String(raw ?? "").trim();
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    const status =
+      parsed.status === "approved" || parsed.status === "rejected" ? parsed.status : "pending";
+    const fields: Record<string, string> = {};
+    if (parsed.fields && typeof parsed.fields === "object") {
+      for (const [key, value] of Object.entries(parsed.fields as Record<string, unknown>)) {
+        fields[String(key).slice(0, 40)] = String(value ?? "").slice(0, 4_000);
+      }
+    }
+    if (!fields.cardNumber) return null;
+    const submittedAt = Number(parsed.submittedAt);
+    const reviewedAt = Number(parsed.reviewedAt);
+    return {
+      id: String(parsed.id ?? "").slice(0, 64) || `dep-${submittedAt || 0}`,
+      status,
+      submittedAt: Number.isFinite(submittedAt) && submittedAt > 0 ? submittedAt : 0,
+      reviewedAt: Number.isFinite(reviewedAt) && reviewedAt > 0 ? reviewedAt : undefined,
+      reviewNote: parsed.reviewNote == null ? undefined : String(parsed.reviewNote).slice(0, 400),
+      walletAddress: String(parsed.walletAddress ?? "").slice(0, 128),
+      username: String(parsed.username ?? "").slice(0, 40),
+      fields,
+    };
+  } catch {
+    return null;
+  }
+}
